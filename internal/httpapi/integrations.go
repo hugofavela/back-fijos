@@ -25,6 +25,27 @@ type IntegrationStore interface {
 	Save(context.Context, firebaseaccess.Caller, receipt.Expense, string, string) (firebaseaccess.Result, error)
 }
 
+// Retry verification only. Never replay a request body, an OCR call or a save.
+func (h *Handler) verifyIntegration(ctx context.Context, token string) (firebaseaccess.Caller, error) {
+	first, cancel := context.WithTimeout(ctx, 10*time.Second)
+	caller, err := h.access.VerifyKey(first, token)
+	cancel()
+	if err == nil || errors.Is(err, firebaseaccess.ErrKey) || ctx.Err() != nil {
+		return caller, err
+	}
+	stage, reason, retry := firebaseaccess.VerificationDetails(err)
+	if !retry {
+		return caller, err
+	}
+	h.logger.Warn("retrying access verification", "request_id", RequestIDFromContext(ctx), "stage", stage, "reason", reason)
+	select {
+	case <-ctx.Done():
+		return firebaseaccess.Caller{}, err
+	case <-time.After(250 * time.Millisecond):
+		return h.access.VerifyKey(ctx, token)
+	}
+}
+
 func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, allowKeys bool) (firebaseaccess.Caller, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	var caller firebaseaccess.Caller
@@ -34,18 +55,27 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, allowKeys
 		parts = strings.Fields(headers[0])
 	}
 	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
 		if strings.HasPrefix(parts[1], "ff_") {
 			if allowKeys {
-				caller, err = h.access.VerifyKey(ctx, parts[1])
+				ctx, cancel := context.WithTimeout(r.Context(), 16*time.Second)
+				defer cancel()
+				caller, err = h.verifyIntegration(ctx, parts[1])
 			}
 		} else {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
 			caller.UID, err = h.access.Verify(ctx, parts[1])
 		}
 	}
 	if err != nil && !errors.Is(err, firebaseaccess.ErrKey) {
-		writeError(w, r, 503, "auth_unavailable", "No se pudo verificar el acceso.")
+		stage, reason, _ := firebaseaccess.VerificationDetails(err)
+		id := RequestIDFromContext(r.Context())
+		h.logger.Error("access verification failed", "request_id", id, "stage", stage, "reason", reason)
+		message := "No se pudo verificar el acceso. El ticket no se procesó."
+		if id != "" {
+			message += " Ref. " + id
+		}
+		writeError(w, r, 503, "auth_unavailable", message)
 		return caller, false
 	}
 	if caller.UID == "" || err != nil {

@@ -116,11 +116,11 @@ func (a *Access) VerifyKey(ctx context.Context, token string) (Caller, error) {
 		return Caller{}, ErrKey
 	}
 	if err != nil {
-		return Caller{}, err
+		return Caller{}, verificationFailure("firestore_key_read", err)
 	}
 	var k Key
 	if err := doc.DataTo(&k); err != nil {
-		return Caller{}, err
+		return Caller{}, verificationFailure("firestore_key_decode", err)
 	}
 	if k.UID == "" || subtle.ConstantTimeCompare([]byte(k.Hash), []byte(digest(token))) != 1 {
 		return Caller{}, ErrKey
@@ -130,7 +130,7 @@ func (a *Access) VerifyKey(ctx context.Context, token string) (Caller, error) {
 		return Caller{}, ErrKey
 	}
 	if err != nil {
-		return Caller{}, err
+		return Caller{}, verificationFailure("firebase_user_lookup", err)
 	}
 	if user.Disabled {
 		return Caller{}, ErrKey
@@ -139,5 +139,8 @@ func (a *Access) VerifyKey(ctx context.Context, token string) (Caller, error) {
 	if status.Code(err) == codes.NotFound {
 		return Caller{}, ErrKey
 	}
-	return Caller{UID: k.UID, KeyID: id, Name: k.Name}, err
+	if err != nil {
+		return Caller{}, verificationFailure("firestore_key_usage", err)
+	}
+	return Caller{UID: k.UID, KeyID: id, Name: k.Name}, nil
 }
