@@ -1,0 +1,40 @@
+# Public environment template only. Never publish runtime credentials.
+.env*
+.envrc
+*.pem
+*.p12
+*.pfx
+*.key
+*.jks
+*.crt
+*.json
+!/postman/*.postman_collection.json
+/secrets/
+/credentials/
+/.railway/
+*.log
+*.env
+*.env.*
+!/.env.example
+*.jpeg
+*.jpg
+*.webp
+*.png
+*.heic
+*.pdf
+
+# Binaries & build artifacts
+/bin/
+*.exe
+*.out
+*.test
+
+# Coverage & profiles
+coverage.txt
+*.prof
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,21 @@
+# Upload only the Go build inputs and Railway configuration.
+/*
+!/go.mod
+!/go.sum
+!/Dockerfile
+!/.dockerignore
+!/railway.toml
+!/cmd/
+!/internal/
+**/cmd/**/*
+**/internal/**/*
+!**/cmd/**/
+!**/internal/**/
+!**/cmd/**/*.go
+!**/internal/**/*.go
+.env*
+*.json
+*.pem
+*.key
+*.p12
+*.log

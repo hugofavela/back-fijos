@@ -1,0 +1,9 @@
+.git
+.idea
+.env*
+*.json
+*.pem
+*.key
+bin
+postman
+*.log
